@@ -1,38 +1,43 @@
-# Cardiac Arrhythmia Classification from Raw ECG Signals
+# Cardiac arrhythmia classification from raw ECG signals
 
-RNN and LSTM sequence models over hand-engineered QRS/RR/ST features, benchmarked on MIT-BIH.
+An RNN and an LSTM that classify individual heartbeats from the MIT-BIH Arrhythmia Database, using eight features computed from the raw signal.
 
-Five-person team project for the **Machine Learning** course, MSc in Health Data Science (URV).
+| Model | Macro F1 | Recall on class S |
+|---|---|---|
+| LSTM | **0.944** | 80.0% |
+| RNN | 0.917 | 72.5% |
 
-## Overview
+These scores are for new beats from patients the model has already seen, not for new patients (see [Limitations](#limitations)).
 
-Temporal modeling of cardiac electrophysiology: features are engineered from raw ECG signals and used to classify individual heartbeats into clinically meaningful arrhythmia categories via sequence models.
+Team project with four classmates for the **Machine Learning** course, MSc in Health Data Science (URV).
 
-- **Dataset:** MIT-BIH Arrhythmia Database (PhysioNet), accessed via the `wfdb` library
-- **Cohort:** 14 patient records, yielding 30,162 labeled beats
-- **Target:** AAMI 3-class scheme — Normal (N), Supraventricular ectopic (S), Ventricular ectopic (V)
-- **Class imbalance:** ~94% of beats are class N — naïve accuracy is misleading, so Macro F1 and per-class recall (especially on V, where false negatives are clinically dangerous) are the primary evaluation metrics
-- **Best model:** LSTM (Macro F1 = 0.944) outperforms a vanilla RNN (Macro F1 = 0.917), driven mainly by better recall on the minority S class (80.0% vs. 72.5%)
+## Data
 
-## Methodology
+We read 14 patient records with the `wfdb` library and got 30,162 labeled beats in the three AAMI classes: normal (N), supraventricular ectopic (S) and ventricular ectopic (V).
 
-1. **Signal loading** — raw ECG records loaded via `wfdb`; ECG segments and class imbalance visualized
-2. **Feature engineering** — 8 physiological features computed per heartbeat directly from the raw signal:
-   - RR intervals: current, previous, ratio, and 5-beat local moving average
-   - R-peak amplitude
-   - QRS duration (threshold-crossing at 50% of R-peak amplitude)
-   - QRS energy (sum of squared amplitudes in a ±20-sample window)
-   - ST-segment mean (+40 to +120 samples post-R)
-3. **Label mapping & scaling** — beats mapped to the AAMI 3-class scheme, features scaled
-4. **Sliding windows** — 10-beat sequences (T=10) built within each record, so a window never mixes patients. The 80/20 train/test split is stratified **by beat**, so both sets contain beats from the same patients (see Limitations)
-5. **RNN** — PyTorch `Dataset`/`DataLoader`, vanilla RNN classifier, trained with Adam, evaluated via classification report and confusion matrix
-6. **LSTM** — same training loop adapted for an LSTM architecture, evaluated and compared against the RNN
-7. **Comparative discussion** — LSTM's gating mechanism mitigates vanishing gradients, giving more stable validation curves and better minority-class recall than the plain RNN
+About 94% of the beats are N, so a model that always answers "normal" looks accurate. For that reason we judge the models by macro F1 and by the recall of each class, above all V, where a missed beat is dangerous.
+
+## Features
+
+Each beat is described by:
+
+- RR intervals: current, previous, their ratio, and a moving average over 5 beats
+- R-peak amplitude
+- QRS duration, from the threshold crossing at 50% of the R-peak amplitude
+- QRS energy, the sum of squared amplitudes in a ±20-sample window
+- mean of the ST segment, from 40 to 120 samples after the R peak
+
+## Models
+
+The scaled features are arranged in sequences of 10 beats (T=10). Each window is built inside one record, so it never mixes patients. The 80/20 train/test split is stratified **by beat**.
+
+Both networks are written in PyTorch, use the same training loop and are trained with Adam. The LSTM had steadier validation curves and recognized the S class better. Its gates reduce the vanishing gradient problem of the plain RNN, which would explain the difference.
 
 ## Limitations
 
-- **Split by beat, not by patient:** training and test beats come from the same 14 records, and neighbouring windows overlap. The scores describe unseen beats from known patients and are probably optimistic for new patients. Validation on unseen patients is the next step.
-- **Very few S beats:** the test set has only 40, so the recall on that class changes a lot with a handful of beats.
+Training and test beats come from the same 14 records, and neighbouring windows overlap. The scores are therefore probably optimistic for new patients, and validating on unseen patients is the next step.
+
+The test set has only 40 S beats, so a handful of them can change the recall of that class a lot.
 
 ## Repository layout
 
@@ -62,7 +67,4 @@ Temporal modeling of cardiac electrophysiology: features are engineered from raw
 └── README.md
 ```
 
-## Tech stack
-
-`Python` · `PyTorch` · `wfdb` · `NumPy` / `pandas` · `scikit-learn` (preprocessing & metrics) · `matplotlib` / `seaborn`
-
+Besides PyTorch and `wfdb`, the code uses NumPy, pandas, scikit-learn, matplotlib and seaborn.
